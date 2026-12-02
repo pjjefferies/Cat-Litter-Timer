@@ -1,4 +1,5 @@
 import time
+import analogio
 import board
 import busio
 import alarm
@@ -8,9 +9,8 @@ import terminalio
 import digitalio
 import neopixel
 import supervisor
+from adafruit_display_shapes.rect import Rect
 from adafruit_display_text import label
-
-# Replace with the driver for your specific 24-pin e-Ink display:
 import adafruit_ssd1680
 
 # --- CONFIGURATION ---
@@ -18,7 +18,9 @@ TIMER_MINUTES = 24 * 60  # Default countdown duration
 UPDATE_SPACING = 300  # Update display every 5 minutes (300 seconds)
 LED_ALERT_SPACING = 60  # Time spacing to flash alert LEDs (seconds)
 FLASH_COUNT = 10  # Number of LED flashes when time is up
+# Do not use GPIO pins 16, 17, 18, 19, 22 or 23 as they are used by the e-Ink displayio
 BUTTON_PIN = board.D5  # External button wired to GND
+BATTERY_VOLTAGE_PIN = board.A0  # Battery voltage sense pin
 WHITE = 0xFFFFFF
 BLACK = 0x000000
 RED = 0xFF0000
@@ -35,7 +37,8 @@ np_power.value = False
 red_led = digitalio.DigitalInOut(board.D13)
 red_led.direction = digitalio.Direction.OUTPUT
 
-# Set up the button on pin D5 (connected to GND when pressed)
+# Setup battery voltage sense pin
+adc = analogio.AnalogIn(board.A0)
 
 # Initialize 24-pin ThinkInk SPI bus (pins are pre-defined on this board)
 # spi = board.SPI()
@@ -57,6 +60,31 @@ display = adafruit_ssd1680.SSD1680(
     highlight_color=0xFF0000,
     rotation=270,
 )
+
+
+def read_battery_percentage() -> tuple(int, bool):
+    # ADC is 16-bit (0-65535); multiply by 3.3V reference and 2x for the 1:1 divider
+    battery_voltage: float = (adc.value / 65535) * 3.3 * 2
+    if battery_voltage >= 3.6:
+        battery_percentage: int = int(
+            208.33 * battery_voltage**3
+            + 2416.7 * battery_voltage**2
+            - 9174.7 * battery_voltage
+            + 11439
+        )
+    else:
+        battery_percentage = int(
+            83.333 * battery_voltage**2 - 541.67 * battery_voltage + 880
+        )
+    if battery_percentage < 20:
+        print(f"Battery low: {battery_percentage}%")
+        battery_low: bool = True
+    else:
+        battery_low = False
+    return (
+        max(0, min(100, battery_percentage)),
+        battery_low,
+    )  # Clamp to 0-100% and return low battery status
 
 
 def update_timer_screen(remaining_minutes: int):
@@ -109,9 +137,36 @@ def update_timer_screen(remaining_minutes: int):
     sub_label = label.Label(
         terminalio.FONT, text="Press button to reset", color=RED, scale=2
     )
-    sub_label.anchor_point = (0.5, 0.9)
-    sub_label.anchored_position = (display.width // 2, display.height - 10)
+    sub_label.anchor_point = (0.1, 0.9)
+    sub_label.anchored_position = (30, display.height - 10)
     group.append(sub_label)
+
+    # Battery Charge Label
+    battery_label = label.Label(terminalio.FONT, text="Batt.", color=BLACK, scale=1)
+    battery_label.anchor_point = (0.9, 0.9)
+    battery_label.anchored_position = (display.width - 5, display.height - 15)
+    group.append(battery_label)
+
+    # Battery Charge Percentage
+    battery_percentage, battery_low = read_battery_percentage()
+    if battery_low:
+        battery_level_color = RED
+    else:
+        battery_level_color = BLACK
+    battery_level = label.Label(
+        terminalio.FONT,
+        text=f"{battery_percentage}%",
+        color=battery_level_color,
+        scale=1,
+    )
+    battery_level.anchor_point = (0.9, 0.9)
+    battery_level.anchored_position = (display.width - 10, display.height - 5)
+    group.append(battery_level)
+
+    rect = Rect(
+        display.width - 37, display.height - 28, 37, 28, fill=None, outline=BLACK
+    )
+    group.append(rect)
 
     display.root_group = group
     # # Respect minimum refresh interval required by e-Ink controllers
