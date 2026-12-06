@@ -4,4 +4,8 @@ version = "0.1.0"
 description = "Timer to remind you to clean your cat's litter box"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "adafruit_ssd1680",
+    "adafruit_display_text",
+    "adafruit_display_shapes"
+]
