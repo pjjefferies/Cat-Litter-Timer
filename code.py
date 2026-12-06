@@ -9,13 +9,16 @@ import terminalio
 import digitalio
 import neopixel
 import supervisor
+from adafruit_datetime import datetime
 from adafruit_display_shapes.rect import Rect
 from adafruit_display_text import label
+
+# Replace with the driver for your specific 24-pin e-Ink display:
 import adafruit_ssd1680
 
 # --- CONFIGURATION ---
-TIMER_MINUTES = 24 * 60  # Default countdown duration
-UPDATE_SPACING = 300  # Update display every 5 minutes (300 seconds)
+TIMER_DURATION_SECONDS = 24 * 60 * 60  # Default countdown duration in seconds
+UPDATE_SPACING = 5 * 60  # Update display every 5 minutes (300 seconds)
 LED_ALERT_SPACING = 60  # Time spacing to flash alert LEDs (seconds)
 FLASH_COUNT = 10  # Number of LED flashes when time is up
 # Do not use GPIO pins 16, 17, 18, 19, 22 or 23 as they are used by the e-Ink displayio
@@ -65,9 +68,10 @@ display = adafruit_ssd1680.SSD1680(
 def read_battery_percentage() -> tuple(int, bool):
     # ADC is 16-bit (0-65535); multiply by 3.3V reference and 2x for the 1:1 divider
     battery_voltage: float = (adc.value / 65535) * 3.3 * 2
+    print(f"Battery voltage: {battery_voltage:.4f}V")
     if battery_voltage >= 3.6:
         battery_percentage: int = int(
-            208.33 * battery_voltage**3
+            -208.33 * battery_voltage**3
             + 2416.7 * battery_voltage**2
             - 9174.7 * battery_voltage
             + 11439
@@ -81,6 +85,7 @@ def read_battery_percentage() -> tuple(int, bool):
         battery_low: bool = True
     else:
         battery_low = False
+    print(f"Battery percentage: {battery_percentage}%")
     return (
         max(0, min(100, battery_percentage)),
         battery_low,
@@ -236,11 +241,15 @@ def flash_alert():
 
 
 # --- MAIN TIMER LOOP ---
-remaining_minutes = TIMER_MINUTES
+# remaining_minutes = TIMER_MINUTES
+remaining_duration_seconds = TIMER_DURATION_SECONDS
+start_time: int = time.time()
 
-while remaining_minutes > 0:
-    update_timer_screen(remaining_minutes)
-    print(f"Remaining minutes: {remaining_minutes}")
+while remaining_duration_seconds > 0:
+    update_timer_screen(remaining_minutes=remaining_duration_seconds // 60)
+    print(f"{time.time()=}")
+    print(f"{datetime.fromtimestamp(time.time())}")
+    print(f"Remaining minutes: {remaining_duration_seconds // 60}")
 
     # Configure wake triggers: 60 seconds OR button press (active low)
     time_alarm = alarm.time.TimeAlarm(monotonic_time=time.monotonic() + UPDATE_SPACING)
@@ -251,13 +260,14 @@ while remaining_minutes > 0:
 
     if isinstance(triggered, alarm.pin.PinAlarm):
         # Button pressed: reset countdown and debounce
-        remaining_minutes = TIMER_MINUTES
+        remaining_duration_seconds = TIMER_DURATION_SECONDS
         time.sleep(0.3)
         print("Button pressed: Resetting countdown timer.")
     else:
-        # 60 seconds elapsed
-        remaining_minutes -= UPDATE_SPACING // 60
-        print("Countdown timer decremented by 1 minute.")
+        # UPDATE_SPACING time elapsed
+        time_elapsed = time.time() - start_time
+        remaining_duration_seconds = TIMER_DURATION_SECONDS - time_elapsed
+        print(f"Countdown timer decremented by {time_elapsed // 60} minute(s).")
 
 # --- TIMER EXPIRED ---
 times_up_screen()
