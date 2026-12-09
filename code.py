@@ -3,6 +3,8 @@ import analogio
 import board
 import busio
 import alarm
+import alarm.pin
+import alarm.time
 import displayio
 import fourwire
 import terminalio
@@ -17,8 +19,8 @@ from adafruit_display_text import label
 import adafruit_ssd1680
 
 # --- CONFIGURATION ---
-TIMER_DURATION_SECONDS = 24 * 60 * 60  # Default countdown duration in seconds
-UPDATE_SPACING = 5 * 60  # Update display every 5 minutes (300 seconds)
+TIMER_DURATION_SECONDS: int = 24 * 60 * 60  # Default countdown duration in seconds
+UPDATE_SPACING: int = 5 * 60  # Update display every 5 minutes (300 seconds)
 LED_ALERT_SPACING = 60  # Time spacing to flash alert LEDs (seconds)
 FLASH_COUNT = 10  # Number of LED flashes when time is up
 # Do not use GPIO pins 16, 17, 18, 19, 22 or 23 as they are used by the e-Ink displayio
@@ -65,7 +67,7 @@ display = adafruit_ssd1680.SSD1680(
 )
 
 
-def read_battery_percentage() -> tuple(int, bool):
+def read_battery_percentage() -> tuple[int, bool]:
     # ADC is 16-bit (0-65535); multiply by 3.3V reference and 2x for the 1:1 divider
     battery_voltage: float = (adc.value / 65535) * 3.3 * 2
     print(f"Battery voltage: {battery_voltage:.4f}V")
@@ -242,8 +244,8 @@ def flash_alert():
 
 # --- MAIN TIMER LOOP ---
 # remaining_minutes = TIMER_MINUTES
-remaining_duration_seconds = TIMER_DURATION_SECONDS
-start_time: int = time.time()
+remaining_duration_seconds: int = TIMER_DURATION_SECONDS
+start_time: int = int(time.time())
 
 while remaining_duration_seconds > 0:
     update_timer_screen(remaining_minutes=remaining_duration_seconds // 60)
@@ -252,8 +254,8 @@ while remaining_duration_seconds > 0:
     print(f"Remaining minutes: {remaining_duration_seconds // 60}")
 
     # Configure wake triggers: 60 seconds OR button press (active low)
-    time_alarm = alarm.time.TimeAlarm(monotonic_time=time.monotonic() + UPDATE_SPACING)
-    pin_alarm = alarm.pin.PinAlarm(pin=BUTTON_PIN, value=False, pull=True)
+    time_alarm: alarm.time.TimeAlarm = alarm.time.TimeAlarm(monotonic_time=time.monotonic() + UPDATE_SPACING)
+    pin_alarm: alarm.pin.PinAlarm = alarm.pin.PinAlarm(pin=BUTTON_PIN, value=False, pull=True)
 
     # Light sleep preserves RAM and variables while lowering current draw
     triggered = alarm.light_sleep_until_alarms(time_alarm, pin_alarm)
@@ -265,7 +267,7 @@ while remaining_duration_seconds > 0:
         print("Button pressed: Resetting countdown timer.")
     else:
         # UPDATE_SPACING time elapsed
-        time_elapsed = time.time() - start_time
+        time_elapsed: int = int(time.time()) - start_time
         remaining_duration_seconds = TIMER_DURATION_SECONDS - time_elapsed
         print(f"Countdown timer decremented by {time_elapsed // 60} minute(s).")
 
@@ -282,7 +284,7 @@ while True:
     pin_alarm = alarm.pin.PinAlarm(pin=BUTTON_PIN, value=False, pull=True)
 
     # Light sleep preserves RAM and variables while lowering current draw
-    triggered = alarm.light_sleep_until_alarms(time_alarm, pin_alarm)
+    triggered: alarm.wake_alarm = alarm.light_sleep_until_alarms(time_alarm, pin_alarm)
 
     if isinstance(triggered, alarm.pin.PinAlarm):
         # Button pressed: restart code.py
